@@ -1,4 +1,65 @@
-const WORLD = { width: 1000, height: 600 };
+const WORLD = { width: 2800, height: 1800 };
+const VIEW_HEIGHT = 700;
+let viewWidth = 1120;
+let worldScale = 1;
+let camera = { x: WORLD.width / 2, y: WORLD.height / 2 };
+const weaponSkins = {
+  classic: { color: '#e9edf5', glow: 0, width: 5 },
+  pulse: { color: '#65e8ff', glow: 14, width: 6 },
+  ember: { color: '#ff995f', glow: 12, width: 7 },
+  glacier: { color: '#9febff', glow: 16, width: 6 },
+  shadow: { color: '#b8b3d9', glow: 11, width: 6 },
+  gold: { color: '#ffd45a', glow: 18, width: 7 }
+};
+const WEEKLY_EVENTS = [
+  { id: 'headshots', name: 'Headshots en folie', detail: 'Les headshots rapportent le double de points.' },
+  { id: 'storm', name: 'Tempête rapide', detail: 'La zone se referme beaucoup plus vite.' },
+  { id: 'survive', name: 'Survie renforcée', detail: 'La tempête inflige moins de dégâts.' },
+  { id: 'rapid', name: 'Gâchette chaude', detail: 'La cadence de tir est accélérée.' },
+  { id: 'precise', name: 'Visée fatale', detail: 'Les headshots infligent plus de dégâts.' }
+];
+function computeEvent(now = Date.now()) {
+  const date = new Date(now);
+  const start = Date.UTC(date.getFullYear(), 0, 1);
+  const today = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const week = Math.floor((today - start) / 604800000);
+  const weekly = WEEKLY_EVENTS[((week % WEEKLY_EVENTS.length) + WEEKLY_EVENTS.length) % WEEKLY_EVENTS.length];
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  let seasonal = null;
+  if ((month === 10 && day >= 15) || (month === 11 && day <= 2)) seasonal = { id: 'halloween', name: 'Halloween', tagline: 'Brouillard spectral : la tempête prend des teintes d’effroi.', theme: 'halloween' };
+  else if ((month === 12 && day >= 10) || (month === 1 && day <= 2)) seasonal = { id: 'christmas', name: 'Noël', tagline: 'Neige et lumières : l’arène passe en mode fêtes.', theme: 'christmas' };
+  else if (month === 2 && day >= 10 && day <= 16) seasonal = { id: 'valentine', name: 'Saint-Valentin', tagline: 'L’arène s’embrase pour un duel enflammé.', theme: 'valentine' };
+  else if (month === 4) seasonal = { id: 'spring', name: 'Printemps', tagline: 'Événement de saison : l’arène se met au vert.', theme: 'spring' };
+  else if (month === 7 || month === 8) seasonal = { id: 'summer', name: 'Été', tagline: 'Chaleur sur la zone : visuels estivaux toute la saison.', theme: 'summer' };
+  return { weekly, seasonal };
+}
+function loadCareer() {
+  try {
+    const data = JSON.parse(localStorage.getItem('pixel-arena-career') || '{}');
+    return {
+      wins: Math.max(0, Math.min(9999, Number(data.wins) || 0)),
+      headshots: Math.max(0, Math.min(99999, Number(data.headshots) || 0)),
+      kills: Math.max(0, Math.min(99999, Number(data.kills) || 0))
+    };
+  } catch {
+    return { wins: 0, headshots: 0, kills: 0 };
+  }
+}
+function saveCareer() {
+  try { localStorage.setItem('pixel-arena-career', JSON.stringify(career)); } catch {}
+}
+let career = loadCareer();
+let selectedSkin = localStorage.getItem('pixel-arena-skin');
+if (!['classic', 'pulse', 'ember', 'glacier', 'shadow', 'gold'].includes(selectedSkin)) selectedSkin = 'classic';
+let sessionSnapshot = { wins: 0, headshots: 0, kills: 0 };
+const weatherParticles = Array.from({ length: 70 }, () => ({
+  x: Math.random() * WORLD.width,
+  y: Math.random() * WORLD.height,
+  r: 1 + Math.random() * 2.2,
+  v: 18 + Math.random() * 42,
+  a: 0.3 + Math.random() * 0.5
+}));
 const canvas = document.querySelector('#game-canvas');
 const ctx = canvas.getContext('2d');
 const canvasWrap = document.querySelector('#canvas-wrap');
@@ -14,7 +75,7 @@ let playerId = null;
 let localPlayer = null;
 let players = [];
 let bullets = [];
-let zone = { x: WORLD.width / 2, y: WORLD.height / 2, radius: 470, closesIn: 0, shrinking: false };
+let zone = { x: WORLD.width / 2, y: WORLD.height / 2, radius: 1280, closesIn: 0, shrinking: false };
 let pointer = { x: WORLD.width / 2, y: WORLD.height / 2 };
 let mouseFiring = false;
 let touchFiring = false;
@@ -31,7 +92,9 @@ function resizeCanvas() {
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
   canvas.width = Math.max(1, Math.round(rect.width * ratio));
   canvas.height = Math.max(1, Math.round(rect.height * ratio));
-  ctx.setTransform(canvas.width / WORLD.width, 0, 0, canvas.height / WORLD.height, 0, 0);
+  worldScale = canvas.height / VIEW_HEIGHT;
+  viewWidth = canvas.width / worldScale;
+  ctx.setTransform(worldScale, 0, 0, worldScale, 0, 0);
 }
 new ResizeObserver(resizeCanvas).observe(canvasWrap);
 window.addEventListener('resize', resizeCanvas);
@@ -66,6 +129,7 @@ joinForm.addEventListener('submit', async (event) => {
     playerId = data.playerId;
     localPlayer = data.player;
     joined = true;
+    sessionSnapshot = { wins: 0, headshots: 0, kills: 0 };
     joinOverlay.hidden = true;
     document.querySelector('#game-hud').hidden = false;
     document.querySelector('#match-hud').hidden = false;
@@ -129,7 +193,7 @@ async function sendInput() {
   if (now - lastInput < 45) return;
   lastInput = now;
   try {
-    await requestJson('/api/game/input', { method: 'POST', body: JSON.stringify({ playerId, ...currentInput() }) });
+    await requestJson('/api/game/input', { method: 'POST', body: JSON.stringify({ playerId, skin: selectedSkin, ...currentInput() }) });
   } catch {
     setConnection(false, 'Reconnexion…');
   }
@@ -151,7 +215,14 @@ async function fetchState() {
     document.querySelector('#health-bar').classList.toggle('low', health <= 35);
     document.querySelector('#health-value').textContent = `${health} PV`;
     document.querySelector('#zone-label').textContent = zone.shrinking ? `TEMPÊTE · ${zone.closesIn}s` : zone.closesIn > 0 ? `ZONE · ${zone.closesIn}s` : 'ZONE FINALE';
-    if (localPlayer && Math.hypot(localPlayer.x - zone.x, localPlayer.y - zone.y) > zone.radius) showMessage('Tempête ! Rejoins la zone sûre.');
+    const roundLabel = document.querySelector('#round-label');
+    if (roundLabel) roundLabel.textContent = `MANCHE ${zone.roundNumber || 1}`;
+    if (data.event) applyEvent(data.event);
+    renderKillFeed(data.feed || []);
+    renderHighlights(data.feed || []);
+    mergeCareer(localPlayer);
+    if (zone.resetting && zone.winner) showMessage(`${zone.winner} remporte la manche !`);
+    else if (localPlayer && Math.hypot(localPlayer.x - zone.x, localPlayer.y - zone.y) > zone.radius) showMessage('Tempête ! Rejoins la zone sûre.');
     else if (localPlayer && health <= 35) showMessage('Attention : tes points de vie sont bas !');
     else showMessage('Reste dans la zone sûre et élimine les adversaires.');
     renderLeaderboard();
@@ -179,7 +250,8 @@ function renderLeaderboard() {
     const avatar = document.createElement('span'); avatar.className = 'leader-avatar'; avatar.style.background = player.color; avatar.textContent = player.name.charAt(0).toUpperCase();
     const name = document.createElement('span'); name.className = 'leader-name'; name.textContent = player.name;
     const score = document.createElement('span'); score.className = 'leader-score'; score.textContent = `${player.score || 0} ✦`;
-    row.append(rank, avatar, name, score);
+    const hs = document.createElement('span'); hs.className = 'leader-hs'; hs.textContent = `${player.headshots || 0} HS`;
+    row.append(rank, avatar, name, score, hs);
     return row;
   }));
 }
@@ -192,14 +264,21 @@ function roundedRect(x, y, width, height, radius, color) {
 }
 
 function drawArena() {
-  ctx.clearRect(0, 0, WORLD.width, WORLD.height);
-  const background = ctx.createLinearGradient(0, 0, 0, WORLD.height);
+  const target = localPlayer || { x: WORLD.width / 2, y: WORLD.height / 2 };
+  camera.x = Math.max(viewWidth / 2, Math.min(WORLD.width - viewWidth / 2, target.x));
+  camera.y = Math.max(VIEW_HEIGHT / 2, Math.min(WORLD.height - VIEW_HEIGHT / 2, target.y));
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.setTransform(worldScale, 0, 0, worldScale, canvas.width / 2 - camera.x * worldScale, canvas.height / 2 - camera.y * worldScale);
+  const left = camera.x - viewWidth / 2;
+  const top = camera.y - VIEW_HEIGHT / 2;
+  const background = ctx.createLinearGradient(0, top, 0, top + VIEW_HEIGHT);
   background.addColorStop(0, '#1d2940'); background.addColorStop(1, '#121a29');
-  ctx.fillStyle = background; ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+  ctx.fillStyle = background; ctx.fillRect(left, top, viewWidth, VIEW_HEIGHT);
   ctx.strokeStyle = '#ffffff0c'; ctx.lineWidth = 1;
-  for (let x = 0; x <= WORLD.width; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, WORLD.height); ctx.stroke(); }
-  for (let y = 0; y <= WORLD.height; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD.width, y); ctx.stroke(); }
-  ctx.strokeStyle = '#9a83ff66'; ctx.lineWidth = 3; ctx.strokeRect(14, 14, WORLD.width - 28, WORLD.height - 28);
+  for (let x = Math.max(0, Math.floor(left / 100) * 100); x <= Math.min(WORLD.width, left + viewWidth); x += 100) { ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, top + VIEW_HEIGHT); ctx.stroke(); }
+  for (let y = Math.max(0, Math.floor(top / 100) * 100); y <= Math.min(WORLD.height, top + VIEW_HEIGHT); y += 100) { ctx.beginPath(); ctx.moveTo(left, y); ctx.lineTo(left + viewWidth, y); ctx.stroke(); }
+  ctx.strokeStyle = '#9a83ff66'; ctx.lineWidth = 5; ctx.strokeRect(14, 14, WORLD.width - 28, WORLD.height - 28);
 
   for (const obstacle of arenaObstacles) {
     roundedRect(obstacle.x + 5, obstacle.y + 7, obstacle.w, obstacle.h, 10, '#080b12aa');
@@ -215,13 +294,15 @@ function drawArena() {
   ctx.fill('evenodd');
   ctx.beginPath();
   ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
-  ctx.strokeStyle = zone.shrinking ? '#ff668b' : '#7de8d3';
+  const theme = document.body.dataset.theme || 'default';
+  ctx.strokeStyle = zone.shrinking ? (theme === 'halloween' ? '#ff7a3a' : '#ff668b') : (theme === 'christmas' ? '#7dffb3' : '#7de8d3');
   ctx.lineWidth = 4;
   ctx.setLineDash(zone.shrinking ? [12, 9] : []);
   ctx.shadowColor = zone.shrinking ? '#ff668b' : '#7de8d3';
   ctx.shadowBlur = 15;
   ctx.stroke();
   ctx.restore();
+  drawSeasonalEffects();
   for (const bullet of bullets) {
     ctx.beginPath(); ctx.arc(bullet.x, bullet.y, 5, 0, Math.PI * 2);
     ctx.fillStyle = bullet.color || '#ffe18d'; ctx.shadowColor = bullet.color || '#ffe18d'; ctx.shadowBlur = 12; ctx.fill(); ctx.shadowBlur = 0;
@@ -232,9 +313,14 @@ function drawArena() {
 }
 
 const arenaObstacles = [
-  { x: 250, y: 155, w: 82, h: 62 }, { x: 668, y: 155, w: 82, h: 62 },
-  { x: 250, y: 383, w: 82, h: 62 }, { x: 668, y: 383, w: 82, h: 62 },
-  { x: 455, y: 245, w: 90, h: 110 }
+  { x: 430, y: 300, w: 120, h: 82 }, { x: 2250, y: 300, w: 120, h: 82 },
+  { x: 430, y: 1418, w: 120, h: 82 }, { x: 2250, y: 1418, w: 120, h: 82 },
+  { x: 1345, y: 845, w: 110, h: 110 }, { x: 900, y: 520, w: 150, h: 55 },
+  { x: 1750, y: 520, w: 150, h: 55 }, { x: 900, y: 1225, w: 150, h: 55 },
+  { x: 1750, y: 1225, w: 150, h: 55 }, { x: 1320, y: 330, w: 160, h: 60 },
+  { x: 1320, y: 1410, w: 160, h: 60 }, { x: 650, y: 880, w: 90, h: 160 },
+  { x: 2060, y: 880, w: 90, h: 160 }, { x: 1060, y: 850, w: 65, h: 120 },
+  { x: 1675, y: 850, w: 65, h: 120 }
 ];
 
 function drawPlayer(player) {
@@ -244,8 +330,9 @@ function drawPlayer(player) {
   ctx.globalAlpha = player.invulnerable ? .55 + Math.sin(performance.now() / 70) * .25 : 1;
   ctx.beginPath(); ctx.arc(player.x, player.y, radius + 5, 0, Math.PI * 2);
   ctx.fillStyle = `${player.color}25`; ctx.fill();
+  const skin = weaponSkins[player.weaponSkin] || weaponSkins.classic;
   ctx.beginPath(); ctx.moveTo(player.x, player.y); ctx.lineTo(player.x + Math.cos(player.angle) * 39, player.y + Math.sin(player.angle) * 39);
-  ctx.strokeStyle = player.color; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.stroke();
+  ctx.strokeStyle = skin.color; ctx.lineWidth = skin.width; ctx.lineCap = 'round'; ctx.shadowColor = skin.color; ctx.shadowBlur = skin.glow; ctx.stroke(); ctx.shadowBlur = 0;
   ctx.beginPath(); ctx.arc(player.x, player.y, radius, 0, Math.PI * 2);
   ctx.fillStyle = player.color; ctx.fill();
   ctx.lineWidth = 3; ctx.strokeStyle = isSelf ? '#ffffff' : '#111722'; ctx.stroke();
@@ -268,10 +355,138 @@ function drawDecorativeHints() {
   ctx.fillText('L’arène est prête — invite tes amis à rejoindre cette adresse', WORLD.width / 2, WORLD.height - 35);
 }
 
+function drawSeasonalEffects() {
+  const theme = document.body.dataset.theme || 'default';
+  if (theme === 'default') return;
+  const dt = 0.016;
+  ctx.save();
+  for (const flake of weatherParticles) {
+    flake.y += flake.v * dt;
+    flake.x += Math.sin(flake.y / 40) * 12 * dt;
+    if (flake.y > WORLD.height) flake.y = 0;
+    if (flake.x < 0) flake.x = WORLD.width;
+    if (flake.x > WORLD.width) flake.x = 0;
+    ctx.globalAlpha = flake.a;
+    ctx.beginPath();
+    if (theme === 'halloween') {
+      ctx.fillStyle = '#ff8a3a';
+      ctx.arc(flake.x, flake.y, flake.r * 1.6, 0, Math.PI * 2);
+    } else if (theme === 'christmas') {
+      ctx.fillStyle = '#ffffff';
+      ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+    } else if (theme === 'valentine') {
+      ctx.fillStyle = '#ff7aa2';
+      ctx.arc(flake.x, flake.y, flake.r * 1.2, 0, Math.PI * 2);
+    } else if (theme === 'spring') {
+      ctx.fillStyle = '#9dffb4';
+      ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+    } else {
+      ctx.fillStyle = '#ffe08a';
+      ctx.arc(flake.x, flake.y, flake.r, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function applyEvent(event) {
+  const weekly = event?.weekly || computeEvent().weekly;
+  const seasonal = event?.seasonal ?? computeEvent().seasonal;
+  const pill = document.querySelector('#event-pill');
+  const weekBadge = document.querySelector('#event-week-badge');
+  const weeklyName = document.querySelector('#weekly-event-name');
+  const weeklyDetail = document.querySelector('#weekly-event-detail');
+  const seasonalBanner = document.querySelector('#seasonal-banner');
+  const seasonalName = document.querySelector('#seasonal-name');
+  const seasonalDetail = document.querySelector('#seasonal-detail');
+  if (weeklyName) weeklyName.textContent = weekly.name;
+  if (weeklyDetail) weeklyDetail.textContent = weekly.detail;
+  if (weekBadge) weekBadge.textContent = 'HEBDO';
+  if (pill) pill.textContent = seasonal ? seasonal.name.toUpperCase() : weekly.name.toUpperCase();
+  document.body.dataset.theme = seasonal?.theme || 'default';
+  if (seasonalBanner) seasonalBanner.hidden = !seasonal;
+  if (seasonal && seasonalName) seasonalName.textContent = seasonal.name;
+  if (seasonal && seasonalDetail) seasonalDetail.textContent = seasonal.tagline;
+}
+
+function renderKillFeed(entries) {
+  const box = document.querySelector('#kill-feed');
+  if (!box) return;
+  const recent = entries.slice(0, 5);
+  if (!recent.length) { box.replaceChildren(); return; }
+  box.replaceChildren(...recent.map((entry) => {
+    const line = document.createElement('div');
+    line.className = `feed-line ${entry.type}`;
+    if (entry.type === 'win') line.textContent = `${entry.killer} remporte la manche`;
+    else if (entry.type === 'headshot') line.textContent = `${entry.killer}  headshot  ${entry.victim}`;
+    else line.textContent = `${entry.killer}  élimine  ${entry.victim}`;
+    return line;
+  }));
+}
+
+function renderHighlights(entries) {
+  const box = document.querySelector('#highlights-list');
+  if (!box) return;
+  const ranked = [...players].sort((a, b) => (b.wins || 0) - (a.wins || 0) || (b.headshots || 0) - (a.headshots || 0)).slice(0, 6);
+  const notable = entries.filter((entry) => entry.type === 'win' || entry.type === 'headshot').slice(0, 5);
+  if (!ranked.length && !notable.length) {
+    box.innerHTML = '<div class="empty-list">Les victoires et headshots de la partie apparaîtront ici.</div>';
+    return;
+  }
+  const rows = ranked.map((player, index) => {
+    const row = document.createElement('div');
+    row.className = `highlight-row${player.id === playerId ? ' me' : ''}`;
+    row.innerHTML = `<span>${String(index + 1).padStart(2, '0')}</span><strong>${player.name}</strong><em>${player.wins || 0} V · ${player.headshots || 0} HS</em>`;
+    return row;
+  });
+  box.replaceChildren(...rows);
+}
+
+function mergeCareer(player) {
+  if (!player) return;
+  const extraWins = Math.max(0, (player.wins || 0) - sessionSnapshot.wins);
+  const extraHs = Math.max(0, (player.headshots || 0) - sessionSnapshot.headshots);
+  const extraKills = Math.max(0, (player.kills || 0) - sessionSnapshot.kills);
+  if (extraWins || extraHs || extraKills) {
+    career.wins += extraWins;
+    career.headshots += extraHs;
+    career.kills += extraKills;
+    sessionSnapshot = { wins: player.wins || 0, headshots: player.headshots || 0, kills: player.kills || 0 };
+    saveCareer();
+  }
+  updateCareerUi();
+}
+
+function updateCareerUi() {
+  const winsEl = document.querySelector('#stat-wins');
+  const hsEl = document.querySelector('#stat-headshots');
+  const killsEl = document.querySelector('#stat-kills');
+  const unlockEl = document.querySelector('#unlock-wins');
+  if (winsEl) winsEl.textContent = String(career.wins);
+  if (hsEl) hsEl.textContent = String(career.headshots);
+  if (killsEl) killsEl.textContent = String(career.kills);
+  if (unlockEl) unlockEl.textContent = String(career.wins);
+  document.querySelectorAll('.skin-option').forEach(refreshSkinButton);
+}
+
+function refreshSkinButton(button) {
+  const needed = Number(button.dataset.unlock || 0);
+  const unlocked = career.wins >= needed;
+  const equipped = button.dataset.skin === selectedSkin;
+  button.classList.toggle('selected', equipped);
+  button.classList.toggle('locked', !unlocked);
+  button.disabled = !unlocked;
+  const tag = button.querySelector('i');
+  if (!tag) return;
+  if (equipped) tag.textContent = 'ÉQUIPÉ';
+  else if (!unlocked) tag.textContent = `${needed} V`;
+  else tag.textContent = 'ÉQUIPER';
+}
+
 function pointFromEvent(event) {
   const rect = canvas.getBoundingClientRect();
-  pointer.x = (event.clientX - rect.left) / rect.width * WORLD.width;
-  pointer.y = (event.clientY - rect.top) / rect.height * WORLD.height;
+  pointer.x = camera.x - viewWidth / 2 + (event.clientX - rect.left) / rect.width * viewWidth;
+  pointer.y = camera.y - VIEW_HEIGHT / 2 + (event.clientY - rect.top) / rect.height * VIEW_HEIGHT;
 }
 canvas.addEventListener('pointermove', (event) => {
   pointFromEvent(event);
@@ -334,4 +549,20 @@ window.addEventListener('pagehide', () => {
   cancelAnimationFrame(animationFrame);
 });
 
+document.querySelectorAll('.skin-option').forEach((button) => {
+  refreshSkinButton(button);
+  button.addEventListener('click', () => {
+    const needed = Number(button.dataset.unlock || 0);
+    if (career.wins < needed) return;
+    selectedSkin = button.dataset.skin;
+    try { localStorage.setItem('pixel-arena-skin', selectedSkin); } catch {}
+    document.querySelectorAll('.skin-option').forEach(refreshSkinButton);
+  });
+});
+
+if (career.wins < Number(document.querySelector(`.skin-option[data-skin="${selectedSkin}"]`)?.dataset.unlock || 0)) {
+  selectedSkin = 'classic';
+}
+applyEvent(computeEvent());
+updateCareerUi();
 drawArena();
