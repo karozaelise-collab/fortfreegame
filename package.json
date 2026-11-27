@@ -1,13 +1,16 @@
 {
-  "name": "karoza-site",
+  "name": "uqtr-sigma-formation-portal",
   "version": "1.0.0",
   "private": true,
-  "description": "Site Karoza et serveur de réception des demandes de contact",
+  "description": "Portail de formation UQTR–SIGMA avec stockage PostgreSQL persistant",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "engines": {
     "node": ">=18"
+  },
+  "dependencies": {
+    "pg": "^8.13.1"
   }
 }
