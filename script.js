@@ -1,337 +1,128 @@
-const WORLD = { width: 1000, height: 600 };
-const canvas = document.querySelector('#game-canvas');
-const ctx = canvas.getContext('2d');
-const canvasWrap = document.querySelector('#canvas-wrap');
-const joinOverlay = document.querySelector('#join-overlay');
-const joinForm = document.querySelector('#join-form');
-const joinButton = document.querySelector('#join-button');
-const nicknameInput = document.querySelector('#nickname');
-const formError = document.querySelector('#form-error');
-const leaderboard = document.querySelector('#leaderboard-list');
-const held = new Set();
-const keyMap = { w: 'up', ArrowUp: 'up', z: 'up', s: 'down', ArrowDown: 'down', a: 'left', q: 'left', ArrowLeft: 'left', d: 'right', ArrowRight: 'right' };
-let playerId = null;
-let localPlayer = null;
-let players = [];
-let bullets = [];
-let zone = { x: WORLD.width / 2, y: WORLD.height / 2, radius: 470, closesIn: 0, shrinking: false };
-let pointer = { x: WORLD.width / 2, y: WORLD.height / 2 };
-let mouseFiring = false;
-let touchFiring = false;
-let lastInput = 0;
-let lastState = 0;
-let lastStateAt = 0;
-let pollTimer;
-let inputTimer;
-let animationFrame;
-let joined = false;
+const sections = {
+  cours: { title: 'Documents de cours', eyebrow: 'RESSOURCES PÉDAGOGIQUES', description: 'Supports, notes et documents utiles à la formation.', tag: 'Cours' },
+  colles: { title: 'Programmes de colles', eyebrow: 'PRÉPARATION', description: 'Thèmes, programmes et ressources de préparation.', tag: 'Colles' },
+  concours: { title: 'Concours & échéances', eyebrow: 'DATES IMPORTANTES', description: 'Repères de concours, échéances et dates à retenir.', tag: 'Échéance' },
+  reunions: { title: 'Réunions', eyebrow: 'VIE DE L’ÉQUIPE', description: 'Ordres du jour, comptes rendus et prochaines réunions.', tag: 'Réunion' },
+  suivi: { title: 'Suivi pédagogique', eyebrow: 'OUTILS PÉDAGOGIQUES', description: 'Cahier de texte, calendrier et repères de suivi.', tag: 'Suivi' },
+  administratif: { title: 'Gestion administrative', eyebrow: 'ORGANISATION INTERNE', description: 'Repères et documents administratifs partagés par l’équipe.', tag: 'Administration' }
+};
+const navNames = { accueil: 'Vue d’ensemble', ...Object.fromEntries(Object.entries(sections).map(([key, value]) => [key, value.title])), confidentialite: 'Confidentialité', communication: 'Communication interne' };
+let data = [];
+let currentView = 'accueil';
+let me = null;
+const $ = (selector) => document.querySelector(selector);
+const loginScreen = $('#login-screen');
+const portal = $('#portal');
+const dialog = $('#add-dialog');
 
-function resizeCanvas() {
-  const rect = canvas.getBoundingClientRect();
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.max(1, Math.round(rect.width * ratio));
-  canvas.height = Math.max(1, Math.round(rect.height * ratio));
-  ctx.setTransform(canvas.width / WORLD.width, 0, 0, canvas.height / WORLD.height, 0, 0);
+function esc(value = '') {
+  return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
 }
-new ResizeObserver(resizeCanvas).observe(canvasWrap);
-window.addEventListener('resize', resizeCanvas);
-resizeCanvas();
-
-function setConnection(connected, label) {
-  document.querySelector('#connection-dot').style.background = connected ? '#72dba9' : '#e4a85f';
-  document.querySelector('#connection-label').textContent = label;
+function showToast(message) {
+  const toast = $('#toast'); toast.textContent = message; toast.classList.add('show');
+  clearTimeout(showToast.timer); showToast.timer = setTimeout(() => toast.classList.remove('show'), 2600);
+}
+async function api(url, options = {}) {
+  const response = await fetch(url, { credentials: 'same-origin', ...options, headers: { ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...(options.headers || {}) } });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || 'Une erreur est survenue.');
+  return result;
+}
+async function startPortal() {
+  const result = await api('/api/me');
+  me = result.user; data = result.items || [];
+  loginScreen.hidden = true; portal.hidden = false;
+  $('#user-name').textContent = `${me.firstName} ${me.lastName}`;
+  $('#user-avatar').textContent = (me.firstName[0] + me.lastName[0]).toUpperCase();
+  $('#welcome-name').textContent = me.firstName;
+  $('#today-label').textContent = new Intl.DateTimeFormat('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date());
+  $('#message-count').textContent = String(data.filter((item) => item.type === 'communication').length);
+  render();
+}
+function activateView(name) {
+  currentView = name;
+  document.querySelectorAll('.view').forEach((view) => view.classList.remove('active'));
+  const target = name === 'accueil' ? $('#view-accueil') : name === 'confidentialite' ? $('#view-confidentialite') : name === 'communication' ? $('#view-communication') : $('#view-content');
+  target.classList.add('active');
+  document.querySelectorAll('.nav-item').forEach((button) => button.classList.toggle('active', button.dataset.view === name));
+  $('#breadcrumb-current').textContent = navNames[name] || navNames.accueil;
+  if (name !== 'accueil' && name !== 'confidentialite' && name !== 'communication') {
+    const section = sections[name];
+    $('#page-title').textContent = section.title; $('#page-eyebrow').textContent = section.eyebrow; $('#page-description').textContent = section.description;
+    $('#search-input').value = '';
+  }
+  render(); $('#sidebar').classList.remove('open'); window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+function render() {
+  if (!me) return;
+  renderUpcoming();
+  renderResources();
+  renderMessages();
+}
+function renderUpcoming() {
+  const entries = data.filter((item) => item.date && item.type === 'concours').sort((a, b) => a.date.localeCompare(b.date)).slice(0, 3);
+  const container = $('#upcoming-list');
+  if (!entries.length) { container.innerHTML = '<div class="upcoming-empty">Les prochaines échéances ajoutées apparaîtront ici.</div>'; return; }
+  container.innerHTML = entries.map((item) => {
+    const date = new Date(`${item.date}T12:00:00`);
+    return `<div class="upcoming-item"><div class="date-chip"><strong>${date.toLocaleDateString('fr-FR', { day: '2-digit' })}</strong><span>${date.toLocaleDateString('fr-FR', { month: 'short' })}</span></div><div><strong>${esc(item.title)}</strong><small>${date.toLocaleDateString('fr-FR', { weekday: 'long', year: 'numeric' })}</small></div></div>`;
+  }).join('');
+}
+function renderResources() {
+  if (currentView === 'accueil' || currentView === 'confidentialite' || currentView === 'communication') return;
+  const container = $('#resource-grid'); const empty = $('#empty-state');
+  const query = ($('#search-input').value || '').trim().toLocaleLowerCase('fr');
+  const list = data.filter((item) => item.type === currentView && `${item.title} ${item.description || ''}`.toLocaleLowerCase('fr').includes(query));
+  if ($('#sort-select').value === 'title') list.sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+  else list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  container.innerHTML = list.map((item) => {
+    const section = sections[item.type] || { tag: item.type };
+    const date = item.date ? new Date(`${item.date}T12:00:00`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' }) : new Date(item.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+    const file = item.file ? `<a class="file-link" href="/api/files/${encodeURIComponent(item.id)}" target="_blank" rel="noopener">↓ ${esc(item.file.name)}</a>` : '';
+    return `<article class="resource-card"><div class="resource-type"><span class="type-chip">${esc(section.tag)}</span><span class="resource-date">${esc(date)}</span></div><h3>${esc(item.title)}</h3><p>${esc(item.description || 'Aucune description pour le moment.')}</p><div class="resource-card-foot"><span>Par ${esc(item.author || 'Membre')}</span>${file}</div></article>`;
+  }).join('');
+  empty.hidden = list.length > 0;
+}
+function renderMessages() {
+  const container = $('#messages-panel');
+  if (!container) return;
+  const messages = data.filter((item) => item.type === 'communication').sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  container.innerHTML = messages.length ? messages.map((item) => `<article class="message-row"><div class="message-meta"><span class="message-author">${esc(item.author || 'Membre')}</span><span>${new Date(item.createdAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}</span></div><h3>${esc(item.title)}</h3><p>${esc(item.description || '')}</p></article>`).join('') : '<div class="upcoming-empty" style="padding:24px">Aucun message pour le moment. Les messages ajoutés par l’équipe apparaîtront ici.</div>';
 }
 
-function showMessage(message) {
-  document.querySelector('#arena-message').textContent = message;
-}
-
-async function requestJson(url, options = {}) {
-  const response = await fetch(url, { ...options, headers: { 'Content-Type': 'application/json', ...(options.headers || {}) } });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || 'Le serveur ne répond pas. Réessaie dans un instant.');
-  return data;
-}
-
-joinForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const name = nicknameInput.value.trim().slice(0, 18);
-  if (!name) { formError.textContent = 'Choisis un pseudo pour rejoindre.'; nicknameInput.focus(); return; }
-  joinButton.disabled = true;
-  formError.textContent = '';
-  joinButton.innerHTML = 'CONNEXION…';
-  setConnection(false, 'Connexion…');
+document.querySelectorAll('[data-view]').forEach((button) => button.addEventListener('click', () => activateView(button.dataset.view)));
+document.querySelectorAll('[data-open-add]').forEach((button) => button.addEventListener('click', () => {
+  if (currentView !== 'accueil' && currentView !== 'confidentialite' && currentView !== 'communication' && sections[currentView]) $('#resource-type').value = currentView;
+  else if (currentView === 'communication') $('#resource-type').value = 'communication';
+  dialog.showModal();
+}));
+$('#search-input').addEventListener('input', renderResources);
+$('#sort-select').addEventListener('change', renderResources);
+$('#mobile-menu').addEventListener('click', () => $('#sidebar').classList.toggle('open'));
+$('#dialog-close').addEventListener('click', () => dialog.close());
+$('#cancel-add').addEventListener('click', () => dialog.close());
+dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
+$('#add-form').addEventListener('submit', async (event) => {
+  event.preventDefault(); const button = $('#save-resource'); button.disabled = true; $('#add-error').textContent = '';
   try {
-    const data = await requestJson('/api/game/join', { method: 'POST', body: JSON.stringify({ name }) });
-    playerId = data.playerId;
-    localPlayer = data.player;
-    joined = true;
-    joinOverlay.hidden = true;
-    document.querySelector('#game-hud').hidden = false;
-    document.querySelector('#match-hud').hidden = false;
-    document.querySelector('#hud-name').textContent = localPlayer.name;
-    document.querySelector('#hud-avatar').textContent = localPlayer.name.charAt(0).toUpperCase();
-    setConnection(true, 'Connecté à la partie');
-    showMessage('Bonne partie !');
-    await fetchState();
-    inputTimer = setInterval(sendInput, 65);
-    pollTimer = setInterval(fetchState, 140);
-  } catch (error) {
-    formError.textContent = error.message;
-    setConnection(false, 'Connexion impossible');
-  } finally {
-    joinButton.disabled = false;
-    joinButton.innerHTML = 'JOUER <span>→</span>';
-  }
-});
-
-function getGamepad() {
-  if (!navigator.getGamepads) return null;
-  return Array.from(navigator.getGamepads()).find((pad) => pad && pad.connected) || null;
-}
-
-function currentInput() {
-  let x = Number(held.has('right')) - Number(held.has('left'));
-  let y = Number(held.has('down')) - Number(held.has('up'));
-  let angle = Math.atan2(pointer.y - (localPlayer?.y ?? 300), pointer.x - (localPlayer?.x ?? 500));
-  let firing = mouseFiring || touchFiring || held.has('fire');
-  const pad = getGamepad();
-  if (pad) {
-    const axisX = Math.abs(pad.axes[0] || 0) > 0.2 ? pad.axes[0] : 0;
-    const axisY = Math.abs(pad.axes[1] || 0) > 0.2 ? pad.axes[1] : 0;
-    x += axisX;
-    y += axisY;
-    const aimX = Math.abs(pad.axes[2] || 0) > 0.25 ? pad.axes[2] : 0;
-    const aimY = Math.abs(pad.axes[3] || 0) > 0.25 ? pad.axes[3] : 0;
-    if (aimX || aimY) angle = Math.atan2(aimY, aimX);
-    firing ||= Boolean(pad.buttons[7]?.pressed || pad.buttons[0]?.pressed || pad.buttons[5]?.pressed);
-    if (pad.buttons[14]?.pressed) x = -1;
-    if (pad.buttons[15]?.pressed) x = 1;
-    if (pad.buttons[12]?.pressed) y = -1;
-    if (pad.buttons[13]?.pressed) y = 1;
-  }
-  const length = Math.hypot(x, y);
-  if (length > 1) { x /= length; y /= length; }
-  if (touchFiring && localPlayer && !players.some((item) => item.id !== playerId)) angle = localPlayer.angle || angle;
-  if (touchFiring && localPlayer) {
-    const enemies = players.filter((item) => item.id !== playerId);
-    if (enemies.length) {
-      const target = enemies.reduce((best, item) => Math.hypot(item.x-localPlayer.x,item.y-localPlayer.y) < Math.hypot(best.x-localPlayer.x,best.y-localPlayer.y) ? item : best);
-      angle = Math.atan2(target.y-localPlayer.y,target.x-localPlayer.x);
+    const file = $('#resource-file').files[0]; let encodedFile = null;
+    if (file) {
+      if (file.size > 1024 * 1024) throw new Error('Le fichier dépasse la limite de 1 Mo.');
+      encodedFile = { name: file.name, type: file.type || 'application/octet-stream', data: await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = reject; reader.readAsDataURL(file); }) };
     }
-  }
-  return { x, y, angle, fire: firing };
-}
-
-async function sendInput() {
-  if (!joined || !playerId) return;
-  const now = performance.now();
-  if (now - lastInput < 45) return;
-  lastInput = now;
+    const form = new FormData(event.currentTarget);
+    const item = await api('/api/items', { method: 'POST', body: JSON.stringify({ type: form.get('type'), title: form.get('title'), description: form.get('description'), date: form.get('date'), file: encodedFile }) });
+    data.unshift(item); $('#message-count').textContent = String(data.filter((entry) => entry.type === 'communication').length); event.currentTarget.reset(); dialog.close(); render(); showToast('Votre ressource a été enregistrée.');
+  } catch (error) { $('#add-error').textContent = error.message; }
+  finally { button.disabled = false; }
+});
+$('#login-form').addEventListener('submit', async (event) => {
+  event.preventDefault(); const button = event.currentTarget.querySelector('button'); const errorBox = $('#login-error'); errorBox.textContent = ''; button.disabled = true;
   try {
-    await requestJson('/api/game/input', { method: 'POST', body: JSON.stringify({ playerId, ...currentInput() }) });
-  } catch {
-    setConnection(false, 'Reconnexion…');
-  }
-}
-
-async function fetchState() {
-  if (!joined || !playerId) return;
-  try {
-    const data = await requestJson(`/api/game/state?playerId=${encodeURIComponent(playerId)}`);
-    players = data.players || [];
-    bullets = data.bullets || [];
-    zone = data.zone || zone;
-    const updated = players.find((item) => item.id === playerId);
-    if (updated) localPlayer = updated;
-    document.querySelector('#player-count').textContent = String(players.length);
-    document.querySelector('#score-value').textContent = String(localPlayer?.score || 0);
-    const health = Math.max(0, Math.min(100, localPlayer?.health ?? 100));
-    document.querySelector('#health-bar').style.width = `${health}%`;
-    document.querySelector('#health-bar').classList.toggle('low', health <= 35);
-    document.querySelector('#health-value').textContent = `${health} PV`;
-    document.querySelector('#zone-label').textContent = zone.shrinking ? `TEMPÊTE · ${zone.closesIn}s` : zone.closesIn > 0 ? `ZONE · ${zone.closesIn}s` : 'ZONE FINALE';
-    if (localPlayer && Math.hypot(localPlayer.x - zone.x, localPlayer.y - zone.y) > zone.radius) showMessage('Tempête ! Rejoins la zone sûre.');
-    else if (localPlayer && health <= 35) showMessage('Attention : tes points de vie sont bas !');
-    else showMessage('Reste dans la zone sûre et élimine les adversaires.');
-    renderLeaderboard();
-    if (performance.now() - lastStateAt > 1500) setConnection(true, 'Connecté à la partie');
-    lastStateAt = performance.now();
-  } catch (error) {
-    if (error.message.includes('joueur') || error.message.includes('introuvable')) {
-      endGame('Ta connexion à la partie a expiré.');
-      return;
-    }
-    setConnection(false, 'Reconnexion…');
-  }
-}
-
-function renderLeaderboard() {
-  const ranked = [...players].sort((a, b) => (b.score || 0) - (a.score || 0) || a.name.localeCompare(b.name)).slice(0, 8);
-  if (!ranked.length) {
-    leaderboard.innerHTML = '<div class="empty-list">Le classement apparaîtra ici quand des joueurs rejoindront.</div>';
-    return;
-  }
-  leaderboard.replaceChildren(...ranked.map((player, index) => {
-    const row = document.createElement('div');
-    row.className = `leader-row${player.id === playerId ? ' me' : ''}`;
-    const rank = document.createElement('span'); rank.className = 'leader-rank'; rank.textContent = String(index + 1).padStart(2, '0');
-    const avatar = document.createElement('span'); avatar.className = 'leader-avatar'; avatar.style.background = player.color; avatar.textContent = player.name.charAt(0).toUpperCase();
-    const name = document.createElement('span'); name.className = 'leader-name'; name.textContent = player.name;
-    const score = document.createElement('span'); score.className = 'leader-score'; score.textContent = `${player.score || 0} ✦`;
-    row.append(rank, avatar, name, score);
-    return row;
-  }));
-}
-
-function roundedRect(x, y, width, height, radius, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.roundRect(x, y, width, height, radius);
-  ctx.fill();
-}
-
-function drawArena() {
-  ctx.clearRect(0, 0, WORLD.width, WORLD.height);
-  const background = ctx.createLinearGradient(0, 0, 0, WORLD.height);
-  background.addColorStop(0, '#1d2940'); background.addColorStop(1, '#121a29');
-  ctx.fillStyle = background; ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-  ctx.strokeStyle = '#ffffff0c'; ctx.lineWidth = 1;
-  for (let x = 0; x <= WORLD.width; x += 50) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, WORLD.height); ctx.stroke(); }
-  for (let y = 0; y <= WORLD.height; y += 50) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD.width, y); ctx.stroke(); }
-  ctx.strokeStyle = '#9a83ff66'; ctx.lineWidth = 3; ctx.strokeRect(14, 14, WORLD.width - 28, WORLD.height - 28);
-
-  for (const obstacle of arenaObstacles) {
-    roundedRect(obstacle.x + 5, obstacle.y + 7, obstacle.w, obstacle.h, 10, '#080b12aa');
-    roundedRect(obstacle.x, obstacle.y, obstacle.w, obstacle.h, 10, '#303b51');
-    ctx.strokeStyle = '#687590'; ctx.lineWidth = 2; ctx.strokeRect(obstacle.x + 2, obstacle.y + 2, obstacle.w - 4, obstacle.h - 4);
-    ctx.fillStyle = '#8994aa'; ctx.globalAlpha = .16; ctx.fillRect(obstacle.x + 8, obstacle.y + 8, obstacle.w - 16, 5); ctx.globalAlpha = 1;
-  }
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(0, 0, WORLD.width, WORLD.height);
-  ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2, true);
-  ctx.fillStyle = '#a14cff20';
-  ctx.fill('evenodd');
-  ctx.beginPath();
-  ctx.arc(zone.x, zone.y, zone.radius, 0, Math.PI * 2);
-  ctx.strokeStyle = zone.shrinking ? '#ff668b' : '#7de8d3';
-  ctx.lineWidth = 4;
-  ctx.setLineDash(zone.shrinking ? [12, 9] : []);
-  ctx.shadowColor = zone.shrinking ? '#ff668b' : '#7de8d3';
-  ctx.shadowBlur = 15;
-  ctx.stroke();
-  ctx.restore();
-  for (const bullet of bullets) {
-    ctx.beginPath(); ctx.arc(bullet.x, bullet.y, 5, 0, Math.PI * 2);
-    ctx.fillStyle = bullet.color || '#ffe18d'; ctx.shadowColor = bullet.color || '#ffe18d'; ctx.shadowBlur = 12; ctx.fill(); ctx.shadowBlur = 0;
-  }
-  for (const player of players) drawPlayer(player);
-  if (!players.length) drawDecorativeHints();
-  animationFrame = requestAnimationFrame(drawArena);
-}
-
-const arenaObstacles = [
-  { x: 250, y: 155, w: 82, h: 62 }, { x: 668, y: 155, w: 82, h: 62 },
-  { x: 250, y: 383, w: 82, h: 62 }, { x: 668, y: 383, w: 82, h: 62 },
-  { x: 455, y: 245, w: 90, h: 110 }
-];
-
-function drawPlayer(player) {
-  const isSelf = player.id === playerId;
-  const radius = 17;
-  ctx.save();
-  ctx.globalAlpha = player.invulnerable ? .55 + Math.sin(performance.now() / 70) * .25 : 1;
-  ctx.beginPath(); ctx.arc(player.x, player.y, radius + 5, 0, Math.PI * 2);
-  ctx.fillStyle = `${player.color}25`; ctx.fill();
-  ctx.beginPath(); ctx.moveTo(player.x, player.y); ctx.lineTo(player.x + Math.cos(player.angle) * 39, player.y + Math.sin(player.angle) * 39);
-  ctx.strokeStyle = player.color; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.stroke();
-  ctx.beginPath(); ctx.arc(player.x, player.y, radius, 0, Math.PI * 2);
-  ctx.fillStyle = player.color; ctx.fill();
-  ctx.lineWidth = 3; ctx.strokeStyle = isSelf ? '#ffffff' : '#111722'; ctx.stroke();
-  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(player.name.slice(0, 1).toUpperCase(), player.x, player.y + 1);
-  if (player.health < 100) {
-    const barWidth = 38;
-    roundedRect(player.x - barWidth / 2, player.y + 25, barWidth, 5, 2, '#171a24');
-    roundedRect(player.x - barWidth / 2, player.y + 25, barWidth * Math.max(0, player.health) / 100, 5, 2, player.health <= 35 ? '#ff647c' : '#72dba9');
-  }
-  ctx.font = 'bold 11px Arial'; ctx.textBaseline = 'alphabetic';
-  const label = `${player.name} · ${player.score || 0}`;
-  const labelWidth = ctx.measureText(label).width + 14;
-  roundedRect(player.x - labelWidth / 2, player.y - 43, labelWidth, 20, 6, '#101520df');
-  ctx.fillStyle = isSelf ? '#d9d0ff' : '#e6eaf2'; ctx.fillText(label, player.x, player.y - 29);
-  ctx.restore();
-}
-
-function drawDecorativeHints() {
-  ctx.fillStyle = '#aab5c866'; ctx.font = '13px Arial'; ctx.textAlign = 'center';
-  ctx.fillText('L’arène est prête — invite tes amis à rejoindre cette adresse', WORLD.width / 2, WORLD.height - 35);
-}
-
-function pointFromEvent(event) {
-  const rect = canvas.getBoundingClientRect();
-  pointer.x = (event.clientX - rect.left) / rect.width * WORLD.width;
-  pointer.y = (event.clientY - rect.top) / rect.height * WORLD.height;
-}
-canvas.addEventListener('pointermove', (event) => {
-  pointFromEvent(event);
-  if (event.pointerType === 'mouse') mouseFiring = event.buttons === 1;
+    await api('/api/login', { method: 'POST', body: JSON.stringify({ firstName: $('#first-name').value, lastName: $('#last-name').value, code: $('#access-code').value }) });
+    await startPortal();
+  } catch (error) { errorBox.textContent = error.message; }
+  finally { button.disabled = false; }
 });
-canvas.addEventListener('pointerdown', (event) => {
-  pointFromEvent(event);
-  if (event.pointerType === 'mouse' && event.button === 0) { mouseFiring = true; canvas.setPointerCapture(event.pointerId); }
-});
-canvas.addEventListener('pointerup', (event) => { if (event.pointerType === 'mouse') mouseFiring = false; });
-canvas.addEventListener('pointercancel', () => { mouseFiring = false; });
-canvas.addEventListener('contextmenu', (event) => event.preventDefault());
-
-window.addEventListener('keydown', (event) => {
-  if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
-  const pressedKey = typeof event.key === 'string' ? event.key : '';
-  const key = keyMap[pressedKey] || keyMap[pressedKey.toLowerCase()];
-  if (key) { event.preventDefault(); held.add(key); }
-  if (event.code === 'Space') { event.preventDefault(); held.add('fire'); }
-});
-window.addEventListener('keyup', (event) => {
-  const pressedKey = typeof event.key === 'string' ? event.key : '';
-  const key = keyMap[pressedKey] || keyMap[pressedKey.toLowerCase()];
-  if (key) held.delete(key);
-  if (event.code === 'Space') held.delete('fire');
-});
-window.addEventListener('blur', () => { held.clear(); mouseFiring = false; touchFiring = false; });
-
-document.querySelectorAll('.move-pad [data-key]').forEach((button) => {
-  const direction = button.dataset.key;
-  button.addEventListener('pointerdown', (event) => { event.preventDefault(); button.setPointerCapture(event.pointerId); held.add(direction); });
-  const release = () => held.delete(direction);
-  button.addEventListener('pointerup', release);
-  button.addEventListener('pointercancel', release);
-  button.addEventListener('lostpointercapture', release);
-});
-const fireButton = document.querySelector('#touch-fire');
-fireButton.addEventListener('pointerdown', (event) => { event.preventDefault(); fireButton.setPointerCapture(event.pointerId); touchFiring = true; });
-['pointerup', 'pointercancel', 'lostpointercapture'].forEach((name) => fireButton.addEventListener(name, () => { touchFiring = false; }));
-
-document.querySelector('#leave-button').addEventListener('click', () => endGame('Tu as quitté la partie.'));
-function endGame(message) {
-  if (!joined) return;
-  const id = playerId;
-  joined = false;
-  playerId = null;
-  clearInterval(pollTimer);
-  clearInterval(inputTimer);
-  held.clear(); mouseFiring = false; touchFiring = false;
-  document.querySelector('#game-hud').hidden = true;
-  document.querySelector('#match-hud').hidden = true;
-  joinOverlay.hidden = false;
-  setConnection(false, 'Tu as quitté la partie');
-  showMessage(message);
-  requestJson('/api/game/leave', { method: 'POST', body: JSON.stringify({ playerId: id }) }).catch(() => {});
-}
-
-window.addEventListener('pagehide', () => {
-  if (playerId) navigator.sendBeacon('/api/game/leave', new Blob([JSON.stringify({ playerId })], { type: 'application/json' }));
-  cancelAnimationFrame(animationFrame);
-});
-
-drawArena();
+$('#logout-button').addEventListener('click', async () => { try { await api('/api/logout', { method: 'POST', body: '{}' }); } catch {} me = null; portal.hidden = true; loginScreen.hidden = false; $('#access-code').value = ''; showToast('Vous êtes déconnecté·e.'); });
+startPortal().catch(() => { loginScreen.hidden = false; portal.hidden = true; });

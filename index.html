@@ -2,55 +2,79 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#10131c">
-  <meta name="description" content="Rejoins une arène multijoueur et affronte les autres joueurs dans un jeu de tir en ligne." />
-  <title>Pixel Arena — Jeu de tir multijoueur</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f7f2">
+  <meta name="description" content="Portail de formation UQTR–SIGMA : ressources pédagogiques et organisation interne." />
+  <title>Portail de formation — UQTR × SIGMA</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <script src="script.js" defer></script>
 </head>
 <body>
-  <main class="app">
-    <header class="topbar">
-      <a class="brand" href="#" aria-label="Pixel Arena, accueil"><span class="brand-mark">P</span><span>PIXEL <b>ARENA</b></span></a>
-      <div class="connection"><span class="status-dot" id="connection-dot"></span><span id="connection-label">Prêt à rejoindre</span></div>
-      <div class="top-stats"><span>JOUEURS <strong id="player-count">0</strong></span><span>ÉLIMINATIONS <strong id="score-value">0</strong></span></div>
-    </header>
+  <div class="login-screen" id="login-screen">
+    <div class="login-art" aria-hidden="true"><div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div><div class="art-caption">APPRENDRE · PARTAGER · PROGRESSER</div></div>
+    <main class="login-panel">
+      <div class="logo-pair"><img src="assets/uqtr.svg" alt="Emblème UQTR"><span class="logo-divider"></span><img src="assets/sigma.svg" alt="Logo SIGMA"></div>
+      <div class="eyebrow"><span class="green-dot"></span> ESPACE DE FORMATION</div>
+      <h1>Votre espace,<br><em>en commun.</em></h1>
+      <p class="login-copy">Retrouvez les ressources pédagogiques et les informations de l’équipe dans un espace dédié.</p>
+      <form id="login-form" class="login-form">
+        <label for="first-name">Prénom</label><input id="first-name" name="firstName" autocomplete="given-name" placeholder="Votre prénom" maxlength="60" required>
+        <label for="last-name">Nom</label><input id="last-name" name="lastName" autocomplete="family-name" placeholder="Votre nom" maxlength="60" required>
+        <label for="access-code">Code d’accès</label><div class="code-field"><input id="access-code" name="code" type="password" autocomplete="current-password" placeholder="Saisir le code de l’équipe" required><span aria-hidden="true">⌑</span></div>
+        <p class="form-error" id="login-error" role="alert"></p>
+        <button class="button button-primary login-submit" type="submit">Accéder à l’espace <span>→</span></button>
+      </form>
+      <p class="privacy-hint"><span>▣</span> Accès réservé aux personnes autorisées. Ne partagez pas le code.</p>
+      <div class="login-foot">UQTR × SIGMA <span>·</span> PORTAIL DE FORMATION</div>
+    </main>
+  </div>
 
-    <section class="game-layout" aria-label="Jeu Pixel Arena">
-      <div class="arena-frame">
-        <div class="arena-heading"><div><span class="eyebrow">CARTE OUVERTE · 2 800 × 1 800</span><h1>Zone de combat</h1></div><div class="heading-pills"><span class="event-pill" id="event-pill">ÉVÉNEMENT HEBDO</span><span class="live-pill"><i></i> EN DIRECT</span></div></div>
-        <div class="canvas-wrap" id="canvas-wrap">
-          <canvas id="game-canvas" aria-label="Arène de jeu. Déplace-toi et tire sur les adversaires."></canvas>
-          <div class="join-overlay" id="join-overlay">
-            <div class="join-card">
-              <div class="join-icon">✦</div>
-              <span class="eyebrow">PARTIE EN LIGNE</span>
-              <h2>Entre dans l’arène</h2>
-              <p>Affronte les joueurs connectés dans une bataille rapide. Un pseudo suffit pour rejoindre.</p>
-              <form id="join-form"><label for="nickname">Ton pseudo</label><div class="join-row"><input id="nickname" name="nickname" type="text" maxlength="18" autocomplete="nickname" placeholder="Ex. Nova" required><button type="submit" id="join-button">JOUER <span>→</span></button></div><p class="form-error" id="form-error" role="alert"></p></form>
-              <div class="join-note"><span>●</span> Partie partagée avec les autres joueurs en ligne</div>
-            </div>
+  <div class="portal" id="portal" hidden>
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#accueil" aria-label="Accueil du portail"><span class="brand-mark">S</span><span class="brand-text">FORMA<span>TION</span></span></a>
+      <div class="org-label">UQTR <span>×</span> SIGMA</div>
+      <div class="nav-label">ESPACE PÉDAGOGIQUE</div>
+      <nav class="main-nav" aria-label="Navigation principale">
+        <button class="nav-item active" data-view="accueil"><span class="nav-icon">⌂</span>Vue d’ensemble</button>
+        <button class="nav-item" data-view="cours"><span class="nav-icon">▤</span>Documents de cours</button>
+        <button class="nav-item" data-view="colles"><span class="nav-icon">✳</span>Programmes de colles</button>
+        <button class="nav-item" data-view="concours"><span class="nav-icon">◇</span>Concours & échéances</button>
+        <button class="nav-item" data-view="reunions"><span class="nav-icon">◷</span>Réunions</button>
+        <button class="nav-item" data-view="suivi"><span class="nav-icon">▦</span>Suivi pédagogique</button>
+        <div class="nav-label nav-label-spaced">ORGANISATION INTERNE</div>
+        <button class="nav-item" data-view="confidentialite"><span class="nav-icon">◈</span>Confidentialité</button>
+        <button class="nav-item" data-view="communication"><span class="nav-icon">✉</span>Communication interne<span class="nav-count" id="message-count">0</span></button>
+        <button class="nav-item" data-view="administratif"><span class="nav-icon">▧</span>Gestion administrative</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="secure-card"><span class="secure-icon">✓</span><div><strong>Espace protégé</strong><small>Accès par code d’équipe</small></div></div><button class="logout-button" id="logout-button"><span>↪</span> Déconnexion</button></div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar"><button class="mobile-menu" id="mobile-menu" aria-label="Ouvrir le menu">☰</button><div class="breadcrumb">Portail <span>/</span> <strong id="breadcrumb-current">Vue d’ensemble</strong></div><div class="topbar-right"><span class="today-label" id="today-label"></span><span class="topbar-separator"></span><span class="user-avatar" id="user-avatar">U</span><span class="user-name" id="user-name">Membre</span></div></header>
+      <div class="content-wrap">
+        <section class="view active" id="view-accueil">
+          <div class="welcome-row"><div><div class="eyebrow">VOTRE ESPACE DE TRAVAIL</div><h1>Bonjour, <span id="welcome-name">membre</span> <span class="wave">✳</span></h1><p class="muted">Les ressources utiles à votre formation, réunies au même endroit.</p></div><button class="button button-dark" data-open-add>＋ Ajouter une ressource</button></div>
+          <div class="hero-card"><div class="hero-text"><span class="hero-kicker">UQTR × SIGMA · ESPACE COLLABORATIF</span><h2>Un espace pour<br>faire grandir les idées.</h2><p>Cours, échéances et échanges de l’équipe — organisés pour vous aider à avancer sereinement.</p><button class="hero-link" data-view="cours">Explorer les ressources <span>↗</span></button></div><div class="hero-seal"><div class="seal-ring">S</div><span>SCIENCE · CONSCIENCE · MÉTHODE</span></div><div class="hero-lines"></div></div>
+          <div class="section-heading"><div><div class="eyebrow">ACCÈS RAPIDE</div><h2>Vos espaces de travail</h2></div><span class="small-note">Tout ce dont vous avez besoin, au quotidien.</span></div>
+          <div class="quick-grid">
+            <button class="quick-card" data-view="cours"><span class="quick-icon icon-green">▤</span><span class="quick-title">Documents de cours</span><span class="quick-sub">Supports & ressources</span><span class="quick-arrow">↗</span></button>
+            <button class="quick-card" data-view="colles"><span class="quick-icon icon-gold">✳</span><span class="quick-title">Programmes de colles</span><span class="quick-sub">Thèmes & préparation</span><span class="quick-arrow">↗</span></button>
+            <button class="quick-card" data-view="concours"><span class="quick-icon icon-blue">◇</span><span class="quick-title">Concours & échéances</span><span class="quick-sub">Dates importantes</span><span class="quick-arrow">↗</span></button>
+            <button class="quick-card" data-view="suivi"><span class="quick-icon icon-lilac">▦</span><span class="quick-title">Suivi pédagogique</span><span class="quick-sub">Cahier de texte & calendrier</span><span class="quick-arrow">↗</span></button>
           </div>
-          <div class="game-hud" id="game-hud" hidden><div class="hud-player"><span class="hud-avatar" id="hud-avatar">P</span><span><small>JOUEUR</small><strong id="hud-name">Joueur</strong></span></div><button id="leave-button" type="button">Quitter</button></div>
-          <div class="match-hud" id="match-hud" hidden><span class="match-mode">SURVIE</span><span class="round-label" id="round-label">MANCHE 1</span><span class="zone-label" id="zone-label">ZONE SÛRE</span><div class="health-track" aria-label="Points de vie"><i id="health-bar"></i></div><strong id="health-value">100 PV</strong></div>
-          <div class="mobile-controls" id="mobile-controls" aria-label="Commandes tactiles"><div class="move-pad"><button type="button" data-key="up" aria-label="Avancer">▲</button><button type="button" data-key="left" aria-label="Aller à gauche">◀</button><span>MOVE</span><button type="button" data-key="right" aria-label="Aller à droite">▶</button><button type="button" data-key="down" aria-label="Reculer">▼</button></div><button class="fire-button" id="touch-fire" type="button" aria-label="Tirer"><span>✦</span><small>TIRER</small></button></div>
-          <div class="kill-feed" id="kill-feed" aria-live="polite"></div>
-          <div class="arena-message" id="arena-message" aria-live="polite">Connecte-toi pour rejoindre la partie</div>
-        </div>
-        <div class="arena-footer"><span><i class="legend-dot self"></i>Toi</span><span><i class="legend-dot enemy"></i>Adversaires</span><span><i class="legend-dot storm"></i>Tempête</span><span class="arena-tip">Reste dans la zone et élimine les adversaires</span></div>
+          <div class="lower-grid"><section class="panel upcoming-panel"><div class="panel-heading"><div><div class="eyebrow">À NE PAS MANQUER</div><h3>Prochaines échéances</h3></div><button class="text-link" data-view="concours">Tout voir →</button></div><div class="upcoming-list" id="upcoming-list"></div></section><section class="panel notice-panel"><div class="notice-top"><span class="quick-icon icon-gold">✦</span><span class="eyebrow">UN ESPACE BIEN ORGANISÉ</span></div><h3>Les informations utiles,<br>au bon endroit.</h3><p>Ajoutez des ressources et partagez les informations importantes avec les membres autorisés.</p><button class="text-link" data-view="confidentialite">Voir les règles de confidentialité →</button></section></div>
+        </section>
+        <section class="view" id="view-content"><div class="page-heading"><div><div class="eyebrow" id="page-eyebrow">RESSOURCES PÉDAGOGIQUES</div><h1 id="page-title">Documents de cours</h1><p class="muted" id="page-description"></p></div><button class="button button-dark" data-open-add>＋ Ajouter</button></div><div class="toolbar"><div class="search-box"><span>⌕</span><input id="search-input" type="search" placeholder="Rechercher une ressource…" aria-label="Rechercher"></div><select id="sort-select" aria-label="Trier les ressources"><option value="recent">Plus récents</option><option value="title">Titre A–Z</option></select></div><div class="resource-grid" id="resource-grid"></div><div class="empty-state" id="empty-state" hidden><span>▤</span><h3>Aucune ressource pour le moment</h3><p>Ajoutez votre premier contenu dans cet espace.</p><button class="button button-primary" data-open-add>＋ Ajouter une ressource</button></div></section>
+        <section class="view" id="view-confidentialite"><div class="page-heading"><div><div class="eyebrow">ORGANISATION INTERNE</div><h1>Confidentialité des données</h1><p class="muted">Quelques repères pour protéger les informations partagées ici.</p></div></div><div class="policy-layout"><article class="panel policy-main"><span class="quick-icon icon-green">◈</span><h2>La confiance commence par de bons réflexes.</h2><p>Ce portail est destiné aux membres autorisés de l’équipe. Les contenus ajoutés peuvent contenir des informations internes : partagez uniquement ce qui est nécessaire à la formation.</p><div class="policy-rule"><span>01</span><div><strong>Protégez les accès</strong><p>Ne transmettez pas le code d’accès en public. Demandez à l’équipe de le renouveler s’il a été partagé par erreur.</p></div></div><div class="policy-rule"><span>02</span><div><strong>Limitez les données personnelles</strong><p>Évitez d’ajouter des données sensibles ou des informations personnelles qui ne sont pas indispensables au suivi pédagogique.</p></div></div><div class="policy-rule"><span>03</span><div><strong>Vérifiez les droits de partage</strong><p>Avant d’ajouter un document, assurez-vous que sa diffusion au sein de l’équipe est autorisée.</p></div></div></article><aside class="panel policy-aside"><div class="eyebrow">À RETENIR</div><h3>Un code partagé n’est pas un compte individuel.</h3><p>Le nom et le prénom servent à personnaliser l’espace, mais ne vérifient pas l’identité. Pour des données confidentielles, utilisez une authentification individuelle et un hébergement approuvé par votre établissement.</p><div class="policy-tag">PRUDENCE NUMÉRIQUE</div></aside></div></section>
+        <section class="view" id="view-communication"><div class="page-heading"><div><div class="eyebrow">ORGANISATION INTERNE</div><h1>Communication interne</h1><p class="muted">Messages et informations partagés avec les membres connectés.</p></div><button class="button button-dark" data-open-add>＋ Nouveau message</button></div><div class="panel messages-panel" id="messages-panel"></div></section>
       </div>
+      <footer class="site-footer"><span>UQTR × SIGMA <i>·</i> PORTAIL DE FORMATION</span><span>Un espace collaboratif, pensé pour apprendre ensemble.</span></footer>
+    </main>
+  </div>
 
-      <aside class="sidebar">
-        <section class="side-card event-card" id="event-card"><div class="card-title"><div><span class="eyebrow">CALENDRIER AUTO</span><h2>Événements</h2></div><span class="event-week-badge" id="event-week-badge">HEBDO</span></div><p class="event-weekly"><strong id="weekly-event-name">Événement de la semaine</strong><span id="weekly-event-detail">Un défi spécial tourne automatiquement chaque semaine.</span></p><div class="seasonal-banner" id="seasonal-banner"><strong id="seasonal-name">Saisons</strong><span id="seasonal-detail">Halloween, Noël et les autres fêtes s’activent tout seuls.</span></div><small class="event-note">Le jeu lance tout seul Halloween, Noël, la Saint-Valentin, le printemps, l’été, et un événement différent chaque semaine.</small></section>
-        <section class="side-card leaderboard"><div class="card-title"><div><span class="eyebrow">EN TEMPS RÉEL</span><h2>Classement</h2></div><span class="trophy">♛</span></div><div id="leaderboard-list" class="leaderboard-list"><div class="empty-list">Le classement apparaîtra ici quand des joueurs rejoindront.</div></div></section>
-        <section class="side-card stats-card"><span class="eyebrow">PALMARÈS</span><h2>Victoires &amp; headshots</h2><div class="stat-grid"><div><strong id="stat-wins">0</strong><span>Victoires</span></div><div><strong id="stat-headshots">0</strong><span>Headshots</span></div><div><strong id="stat-kills">0</strong><span>Éliminations</span></div></div><div id="highlights-list" class="highlights-list"><div class="empty-list">Les victoires et headshots de la partie apparaîtront ici.</div></div></section>
-        <section class="side-card shop-card"><span class="eyebrow">PERSONNALISATION</span><h2>Atelier d’armes</h2><p class="shop-intro">Skins basiques : débloqués par tes victoires. Skins premium : demande via TMoney. Aucun skin ne donne d’avantage.</p><p class="unlock-hint">Victoires du palmarès : <strong id="unlock-wins">0</strong></p><div class="skin-list"><button class="skin-option selected" type="button" data-skin="classic" data-unlock="0"><span class="skin-swatch classic"></span><span><strong>Classique</strong><small>Gratuit · de base</small></span><i>ÉQUIPÉ</i></button><button class="skin-option" type="button" data-skin="pulse" data-unlock="1"><span class="skin-swatch pulse"></span><span><strong>Impulsion</strong><small>1 victoire</small></span><i>1 V</i></button><button class="skin-option" type="button" data-skin="ember" data-unlock="2"><span class="skin-swatch ember"></span><span><strong>Braise</strong><small>2 victoires</small></span><i>2 V</i></button><button class="skin-option" type="button" data-skin="glacier" data-unlock="4"><span class="skin-swatch glacier"></span><span><strong>Glacier</strong><small>4 victoires</small></span><i>4 V</i></button><button class="skin-option" type="button" data-skin="shadow" data-unlock="7"><span class="skin-swatch shadow"></span><span><strong>Ombre</strong><small>7 victoires</small></span><i>7 V</i></button><button class="skin-option" type="button" data-skin="gold" data-unlock="12"><span class="skin-swatch gold"></span><span><strong>Champion</strong><small>12 victoires</small></span><i>12 V</i></button></div><div class="premium-skins"><span class="premium-label">SÉRIE PREMIUM · TMONEY</span><p>Finitions plus stylées, sans bonus de puissance. Déblocage manuel après contact.</p><div class="premium-preview"><div><span class="premium-swatch nebula">✦</span><span><strong>Nébuleuse</strong><small>Prismatique · premium</small></span><b>VERROUILLÉ</b></div><div><span class="premium-swatch dragon">✦</span><span><strong>Dragon solaire</strong><small>Incandescente · premium</small></span><b>VERROUILLÉ</b></div><div><span class="premium-swatch phantom">✦</span><span><strong>Fantôme</strong><small>Spectrale · premium</small></span><b>VERROUILLÉ</b></div><div><span class="premium-swatch aurora">✦</span><span><strong>Aurore</strong><small>Polychrome · premium</small></span><b>VERROUILLÉ</b></div></div><a class="tmoney-link" href="tel:+22870782844">Demander un skin premium via TMoney<br><strong>+228 70 78 28 44</strong></a><small class="payment-note">Contacte l’équipe pour le tarif et la validation. Aucun paiement ni déblocage automatique n’est effectué sur cette page.</small></div></section>
-        <section class="side-card controls-card"><span class="eyebrow">COMMANDES</span><h2>Comment jouer</h2><div class="control-line"><span class="key-set"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Se déplacer</span></div><div class="control-line"><span class="key-set"><kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Clavier AZERTY</span></div><div class="control-line"><span class="key-set"><kbd>⌖</kbd></span><span>Viser avec la souris</span></div><div class="control-line"><span class="key-set"><kbd>CLIC</kbd></span><span>Tirer</span></div><div class="controller-note">Manette : stick gauche pour bouger, stick droit pour viser, gâchette pour tirer. Téléphone : commandes tactiles.</div></section>
-        <div class="safety-note"><span>✦</span><p><strong>Jeu fair-play</strong><br>Une touche pour revenir dans l’action. Pas de compte requis.</p></div>
-      </aside>
-    </section>
-    <footer><span>PIXEL ARENA <b>·</b> MULTIJOUEUR EN LIGNE</span><span>Prototype de jeu indépendant</span></footer>
-  </main>
+  <dialog class="add-dialog" id="add-dialog"><form id="add-form"><div class="dialog-head"><div><div class="eyebrow">ESPACE COLLABORATIF</div><h2>Ajouter une ressource</h2></div><button class="dialog-close" type="button" id="dialog-close" aria-label="Fermer">×</button></div><label for="resource-type">Espace</label><select id="resource-type" name="type" required><option value="cours">Documents de cours</option><option value="colles">Programmes de colles</option><option value="concours">Concours & échéances</option><option value="reunions">Réunions</option><option value="suivi">Suivi pédagogique</option><option value="communication">Communication interne</option><option value="administratif">Gestion administrative</option></select><label for="resource-title">Titre</label><input id="resource-title" name="title" maxlength="120" placeholder="Ex. Chapitre 3 — Mécanique" required><label for="resource-description">Description ou contenu</label><textarea id="resource-description" name="description" rows="4" maxlength="4000" placeholder="Ajoutez quelques détails utiles…"></textarea><label for="resource-date">Date (facultatif)</label><input id="resource-date" name="date" type="date"><label for="resource-file">Joindre un fichier (facultatif, max. 1 Mo)</label><input id="resource-file" name="file" type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.png,.jpg,.jpeg"><p class="form-error" id="add-error" role="alert"></p><div class="dialog-actions"><button class="button button-quiet" type="button" id="cancel-add">Annuler</button><button class="button button-primary" type="submit" id="save-resource">Enregistrer</button></div></form></dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>
